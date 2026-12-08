@@ -1,9 +1,9 @@
 #!/bin/bash
 # Pop!_OS / Ubuntu Fresh Install Setup Script – 2026 Edition
 # Author: workshed (@mdleslie) 
-# Version: 1.0.13 Nemophila edition (Pop!_OS 26.04 LTS ready)
+# Version: 1.0.13 Hades edition (Pop!_OS 26.04 LTS ready) (Bring it on memorable edit.)
 # Updated: 2026-12-08
-# co-authored by Gemini / Grok
+# co-authored by Grok
 
 set -eEuo pipefail
 IFS=$'\n\t'
