@@ -83,9 +83,9 @@ alias fastfetch='fastfetch -l maid | lolcat'
 export PS1='\[\e[0;36m\]\u\[\e[0m\]@\[\e[0;32m\]\h\[\e[0m\]:\[\e[0;34m\]\w\[\e[0m\]> '
 
 # ─── SSH SHORTCUTS ───
-alias merlin="ssh david@192.168.1.100 -p 42"
+#alias merlin="ssh david@192.168.1.100 -p 42"
 alias arkive="ssh david@192.168.1.150 -p 42"
-alias arr="ssh david@192.168.1.2"
+alias minibuntu="ssh david@192.168.1.2"
 
 # ─── FUNCTIONS ───
 
