@@ -87,7 +87,6 @@ deb_packages=(
     rar
     unrar
     p7zip-full
-    # RAR codec: p7zip-rar on 24.04; 7zip-rar on 26.04 (resolved below)
     p7zip-rar
     tree
     wget
@@ -162,7 +161,6 @@ flatpak_apps=(
 )
 
 snap_packages=(
-    lunatask
     spotify
     ticker
 )
