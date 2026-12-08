@@ -1,9 +1,9 @@
 #!/bin/bash
 # Pop!_OS / Ubuntu Fresh Install Setup Script – 2026 Edition
 # Author: workshed (@mdleslie) 
-# Version: 1.0.11 Nemophila edition (Pop!_OS 26.04 LTS ready)
-# Updated: 2026-11-24
-# co-authored by Gemini
+# Version: 1.0.13 Nemophila edition (Pop!_OS 26.04 LTS ready)
+# Updated: 2026-12-08
+# co-authored by Gemini / Grok
 
 set -eEuo pipefail
 IFS=$'\n\t'
@@ -24,6 +24,11 @@ TARGET_USER="$USER"
 TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
 [[ -z "$TARGET_HOME" || ! -d "$TARGET_HOME" ]] && { echo "ERROR: Cannot find home for $TARGET_USER"; exit 1; }
 
+# shellcheck disable=SC1091
+. /etc/os-release
+OS_VERSION_ID="${VERSION_ID:-}"
+OS_CODENAME="${VERSION_CODENAME:-${UBUNTU_CODENAME:-}}"
+
 log_file="$TARGET_HOME/install_log.txt"
 update_summary="$TARGET_HOME/install_summary.txt"
 
@@ -31,6 +36,7 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; NC
 installed_deb_packages=()
 installed_flatpak_apps=()
 installed_snap_packages=()
+installed_desktop_apps=()
 
 ##############################
 # EDIT THESE THREE ARRAYS 
@@ -81,9 +87,13 @@ deb_packages=(
     rar
     unrar
     p7zip-full
+    # RAR codec: p7zip-rar on 24.04; 7zip-rar on 26.04 (resolved below)
     p7zip-rar
     tree
     wget
+    curl
+    gnupg
+    ca-certificates
     libsndfile1-dev
     libxcursor-dev
     libxext-dev
@@ -109,6 +119,16 @@ deb_packages=(
     mesa-vulkan-drivers
     libvulkan1:i386
 )
+
+# Pop!_OS / Ubuntu 26.04 (resolute) renamed the non-free RAR codec package.
+# Keep the array entry above for older releases; rewrite it here for 26.04+.
+if [[ "$OS_VERSION_ID" == "26.04" || "$OS_CODENAME" == "resolute" ]]; then
+    for i in "${!deb_packages[@]}"; do
+        if [[ "${deb_packages[$i]}" == "p7zip-rar" ]]; then
+            deb_packages[$i]="7zip-rar"
+        fi
+    done
+fi
 
 flatpak_apps=(
     com.synology.SynologyDrive
@@ -251,14 +271,19 @@ sleep 3s
 display $GREEN "Are you a fan of delicious flavor?"
 sleep 2s
 
-# Install deb packages
+# Install deb packages (continue on individual failures — set -e would otherwise abort the whole script)
 log INFO "Installing ${#deb_packages[@]} deb packages"
 for package in "${deb_packages[@]}"; do
     if dpkg -l 2>/dev/null | grep -q "^ii  ${package%%:*}"; then
         log INFO "$package → already installed"
     else
         log INFO "Installing $package"
-        sudo nala install -y "$package" && installed_deb_packages+=("$package")
+        if sudo nala install -y "$package"; then
+            installed_deb_packages+=("$package")
+        else
+            log ERROR "Failed to install $package (continuing)"
+            display $RED "Failed to install $package — continuing"
+        fi
     fi
 done
 
@@ -338,6 +363,73 @@ display $GREEN "I am losing my mind."
 banner
 sleep 3s
 
+##############################
+# Cursor + Grok Bot (apt)
+##############################
+log INFO "Installing Cursor and Grok Bot from the official apt repositories"
+display $GREEN "Installing Cursor and Grok Bot – signed apt repos, po!"
+
+sudo mkdir -p /usr/share/keyrings
+
+# Shared Anysphere signing key (Cursor uses anysphere.gpg; Grok Bot expects grok-bot.gpg)
+if [[ ! -f /usr/share/keyrings/anysphere.gpg ]]; then
+    curl -fsSL https://downloads.cursor.com/keys/anysphere.asc \
+        | gpg --dearmor \
+        | sudo tee /usr/share/keyrings/anysphere.gpg > /dev/null
+fi
+if [[ ! -f /usr/share/keyrings/grok-bot.gpg ]]; then
+    sudo cp /usr/share/keyrings/anysphere.gpg /usr/share/keyrings/grok-bot.gpg
+fi
+
+# Cursor apt source (DEB822) — matches what the official .deb writes
+if [[ ! -f /etc/apt/sources.list.d/cursor.sources ]]; then
+    sudo tee /etc/apt/sources.list.d/cursor.sources > /dev/null <<'EOF'
+### THIS FILE IS AUTOMATICALLY CONFIGURED ###
+# You may comment out this entry, but any other modifications may be lost.
+Types: deb
+URIs: https://downloads.cursor.com/aptrepo
+Suites: stable
+Components: main
+Architectures: amd64,arm64
+Signed-By: /usr/share/keyrings/anysphere.gpg
+EOF
+fi
+
+# Grok Bot apt source (DEB822) — separate suite on the same host
+if [[ ! -f /etc/apt/sources.list.d/grok-bot.sources ]]; then
+    sudo tee /etc/apt/sources.list.d/grok-bot.sources > /dev/null <<'EOF'
+### THIS FILE IS AUTOMATICALLY CONFIGURED ###
+# grok-bot rewrites this file on every install and upgrade.
+# To disable the source, set Enabled: no below; that setting is kept.
+Types: deb
+URIs: https://downloads.cursor.com/aptrepo
+Suites: grok-bot
+Components: main
+Signed-By: /usr/share/keyrings/grok-bot.gpg
+EOF
+fi
+
+sudo nala update || sudo apt update
+
+for desktop_app in cursor grok-bot; do
+    if dpkg -l 2>/dev/null | grep -q "^ii  ${desktop_app} "; then
+        log INFO "$desktop_app → already installed"
+    else
+        log INFO "Installing $desktop_app"
+        if sudo nala install -y "$desktop_app"; then
+            installed_desktop_apps+=("$desktop_app")
+            log INFO "$desktop_app installed successfully"
+        else
+            log ERROR "Failed to install $desktop_app"
+            display $RED "Failed to install $desktop_app"
+        fi
+    fi
+done
+
+display $GREEN "Cursor + Grok Bot ready — sign in after first launch."
+banner
+sleep 2s
+
 # ---------------------------------------------------------
 # CONFIGURE LOG ROTATION
 # ---------------------------------------------------------
@@ -387,16 +479,21 @@ sudo chmod +x /usr/bin/arkive_files.sh
 display $GREEN "arkive_files.sh installed → just run 'store' anytime!"
 sleep 2s
 
-# Bash aliases 
+# Bash aliases (idempotent — skip if already loaded)
 log INFO "Adding Workshed bash aliases"
 display $GREEN "Modifying .bashrc file to include useful aliases."
-cp "$TARGET_HOME/.bashrc" "$TARGET_HOME/.bashrc.bak" 2>/dev/null || true
-
-curl -fsSL https://raw.githubusercontent.com/mdleslie/workshed/workshed/bash.rc%20aliases \
-    >> "$TARGET_HOME/.bashrc"
-
-echo -e "\n# ── Workshed aliases loaded – po! ──" >> "$TARGET_HOME/.bashrc"
-display $GREEN "Aliases added! Open a new terminal or run 'source ~/.bashrc'"
+WORKSHED_BASHRC_MARKER="# ── Workshed aliases loaded – po! ──"
+if grep -Fq "$WORKSHED_BASHRC_MARKER" "$TARGET_HOME/.bashrc" 2>/dev/null \
+    || grep -Fq "WORKSHED BASH CONFIGURATION" "$TARGET_HOME/.bashrc" 2>/dev/null; then
+    log INFO "Workshed aliases already present in .bashrc — skipping"
+    display $YELLOW "Aliases already loaded — skipping append"
+else
+    cp "$TARGET_HOME/.bashrc" "$TARGET_HOME/.bashrc.bak" 2>/dev/null || true
+    curl -fsSL https://raw.githubusercontent.com/mdleslie/workshed/workshed/bash.rc%20aliases \
+        >> "$TARGET_HOME/.bashrc"
+    echo -e "\n${WORKSHED_BASHRC_MARKER}" >> "$TARGET_HOME/.bashrc"
+    display $GREEN "Aliases added! Open a new terminal or run 'source ~/.bashrc'"
+fi
 sleep 2s
 
 # Mount folders for Unraid Server
@@ -405,16 +502,22 @@ display $BLUE "Adding folders to /mnt."
 sudo mkdir -p /mnt/data
 sudo mkdir -p /mnt/repo
 
-# NFS mounts for Arkive
+# NFS mounts for Arkive (idempotent — skip if mounts already registered)
 log INFO "Adding NFS mounts to /etc/fstab"
 display $BLUE "Modifying fstab file to include NFS mount to Arkive."
-sudo mkdir -p /mnt/Arkive 
-sudo cp /etc/fstab /etc/fstab.bak
+sudo mkdir -p /mnt/Arkive
 
-curl -fsSL https://raw.githubusercontent.com/mdleslie/workshed/workshed/fstab \
-    | sudo tee -a /etc/fstab > /dev/null
-
-display $GREEN "NFS mounts added – they’ll appear after reboot"
+if grep -Eq '(^|[[:space:]])(/mnt/Arkive|/mnt/data|/mnt/repo)([[:space:]]|$)' /etc/fstab \
+    || grep -Fq '192.168.1.150:/volume1/Arkive_Share' /etc/fstab \
+    || grep -Fq '192.168.1.233:/mnt/user/data' /etc/fstab; then
+    log INFO "Workshed NFS mounts already present in /etc/fstab — skipping"
+    display $YELLOW "NFS mounts already in fstab — skipping append"
+else
+    sudo cp /etc/fstab /etc/fstab.bak
+    curl -fsSL https://raw.githubusercontent.com/mdleslie/workshed/workshed/fstab \
+        | sudo tee -a /etc/fstab > /dev/null
+    display $GREEN "NFS mounts added – they’ll appear after reboot"
+fi
 sleep 2s
 
 # Band Maid fastfetch logo 
