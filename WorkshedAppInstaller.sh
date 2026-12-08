@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pop!_OS / Ubuntu Fresh Install Setup Script – 2026 Edition
 # Author: workshed (@mdleslie) 
-# Version: 1.0.13 Hades edition (Pop!_OS 26.04 LTS ready) (Bring it on memorable edit.)
+# Version: 1.0.14 Hades edition (Pop!_OS 26.04 LTS ready) (Bring it on memorable edit.)
 # Updated: 2026-12-08
 # co-authored by Grok
 
@@ -108,6 +108,7 @@ deb_packages=(
     exiftool
     nodejs
     mediainfo-gui
+    speedtest-cli
     # Gaming packages
     steam-installer
     steam-devices

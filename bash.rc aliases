@@ -50,11 +50,11 @@ alias l='ls -CF --color=auto'
 alias cf='cosmic-files .'
 
 # ─── UTILITIES ───
-alias extip='curl icanhazip.com'
+alias extip='curl -fsS icanhazip.com'
 alias parrot='curl parrot.live'
-alias speedtest='curl -s https://raw.githubusercontent.com/sivel/speedtest-cli/master/speedtest.py | python3 -'
+alias speedtest='speedtest-cli'
 alias mem5='ps auxf | sort -nr -k 4 | head -5'
-alias ports='sudo netstat -tulanp'
+alias ports='sudo ss -tulpn'
 alias verify='/usr/bin/verify.sh'
 alias ticker='ticker --config ~/snap/ticker/common/ticker.yaml'
 alias bat='batcat'
@@ -62,9 +62,8 @@ alias bat='batcat'
 # ─── DISK & FILE TOOLS ───
 alias wget='wget -c'
 alias cpv='rsync -avh --info=progress2'
-alias usage='ncdu'          
-alias pydf='pydf'           
-alias catt='cat | lolcat'   
+alias usage='ncdu'
+catt() { lolcat "$@"; }
 alias store='arkive_files.sh'
 
 # ─── MEDIA & SERVER ───
@@ -99,20 +98,23 @@ fuck() {
 }
 
 # Extract any archive
-extract () {
-  if [ -f $1 ] ; then
-    case $1 in
-      *.tar.bz2)   tar xjf $1      ;;
-      *.tar.gz)    tar xzf $1      ;;
-      *.bz2)       bunzip2 $1      ;;
-      *.rar)       unrar e $1      ;;
-      *.gz)        gunzip $1       ;;
-      *.tar)       tar xf $1       ;;
-      *.tbz2)      tar xjf $1      ;;
-      *.tgz)       tar xzf $1      ;;
-      *.zip)       unzip $1        ;;
-      *.Z)         uncompress $1   ;;
-      *.7z)        7z x $1         ;;
+extract() {
+  if [ -f "$1" ]; then
+    case "$1" in
+      *.tar.bz2)   tar xjf "$1"     ;;
+      *.tar.gz)    tar xzf "$1"     ;;
+      *.tar.xz)    tar xJf "$1"     ;;
+      *.bz2)       bunzip2 "$1"     ;;
+      *.rar)       unrar x "$1"     ;;
+      *.gz)        gunzip "$1"      ;;
+      *.tar)       tar xf "$1"      ;;
+      *.tbz2)      tar xjf "$1"     ;;
+      *.tgz)       tar xzf "$1"     ;;
+      *.xz)        unxz "$1"        ;;
+      *.zst)       unzstd "$1"      ;;
+      *.zip)       unzip "$1"       ;;
+      *.Z)         uncompress "$1"  ;;
+      *.7z)        7z x "$1"        ;;
       *)     echo "'$1' cannot be extracted via extract()" ;;
     esac
   else
