@@ -106,7 +106,6 @@ deb_packages=(
     tldr
     bacula-console-qt
     exiftool
-    nodejs
     mediainfo-gui
     speedtest-cli
     # Gaming packages
