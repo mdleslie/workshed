@@ -140,7 +140,7 @@ flatpak_apps=(
     org.localsend.localsend_app
     io.github.shiftey.Desktop
     com.github.tchx84.Flatseal
-    org.darktable.Darktable
+    org.gnome.Shotwell
     com.google.Chrome
     io.github.flattool.Warehouse
     com.discordapp.Discord
