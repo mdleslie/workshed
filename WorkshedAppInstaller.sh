@@ -138,17 +138,14 @@ flatpak_apps=(
     com.obsproject.Studio
     org.telegram.desktop
     com.bitwarden.desktop
-    io.github.aandrew_me.ytdn
     org.localsend.localsend_app
     io.github.shiftey.Desktop
     com.github.tchx84.Flatseal
-    com.vscodium.codium
     org.darktable.Darktable
     com.google.Chrome
     io.github.flattool.Warehouse
     com.discordapp.Discord
     org.inkscape.Inkscape
-    com.github.unrud.VideoDownloader
     it.mijorus.gearlever
     eu.betterbird.Betterbird
     tv.plex.PlexDesktop
