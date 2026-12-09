@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pop!_OS / Ubuntu Fresh Install Setup Script – 2026 Edition
 # Author: workshed (@mdleslie) 
-# Version: 1.0.14 Hades edition (Pop!_OS 26.04 LTS ready) (Bring it on memorable edit.)
+# Version: 1.0.16 Hades edition (Pop!_OS 26.04 LTS ready) (Bring it on memorable edit.)
 # Updated: 2026-12-08
 # co-authored by Grok
 
@@ -37,6 +37,10 @@ installed_deb_packages=()
 installed_flatpak_apps=()
 installed_snap_packages=()
 installed_desktop_apps=()
+failed_deb_packages=()
+failed_flatpak_apps=()
+failed_snap_packages=()
+failed_desktop_apps=()
 
 ##############################
 # EDIT THESE THREE ARRAYS 
@@ -108,6 +112,8 @@ deb_packages=(
     exiftool
     mediainfo-gui
     speedtest-cli
+    git
+    gh
     # Gaming packages
     steam-installer
     steam-devices
@@ -266,21 +272,48 @@ sleep 3s
 display $GREEN "Are you a fan of delicious flavor?"
 sleep 2s
 
-# Install deb packages (continue on individual failures — set -e would otherwise abort the whole script)
-log INFO "Installing ${#deb_packages[@]} deb packages"
+# Install deb packages — try one nala batch first (faster); on failure, fall back
+# to per-package installs so a single missing name can't wipe the whole list.
+log INFO "Preparing ${#deb_packages[@]} deb packages"
+to_install=()
 for package in "${deb_packages[@]}"; do
     if dpkg -l 2>/dev/null | grep -q "^ii  ${package%%:*}"; then
         log INFO "$package → already installed"
     else
-        log INFO "Installing $package"
-        if sudo nala install -y "$package"; then
-            installed_deb_packages+=("$package")
-        else
-            log ERROR "Failed to install $package (continuing)"
-            display $RED "Failed to install $package — continuing"
-        fi
+        to_install+=("$package")
     fi
 done
+
+if [[ ${#to_install[@]} -eq 0 ]]; then
+    log INFO "All deb packages already installed — nothing to do"
+else
+    log INFO "Batch-installing ${#to_install[@]} deb packages"
+    display $GREEN "Installing ${#to_install[@]} deb packages in one batch..."
+    if sudo nala install -y "${to_install[@]}"; then
+        installed_deb_packages+=("${to_install[@]}")
+        log INFO "Batch deb install completed successfully"
+        display $GREEN "Batch deb install OK — po!"
+    else
+        log WARNING "Batch deb install failed — falling back to per-package install"
+        display $YELLOW "Batch failed — installing remaining packages one at a time..."
+        for package in "${to_install[@]}"; do
+            if dpkg -l 2>/dev/null | grep -q "^ii  ${package%%:*}"; then
+                # Installed before the batch aborted mid-transaction
+                installed_deb_packages+=("$package")
+                log INFO "$package → already present after partial batch"
+            else
+                log INFO "Installing $package"
+                if sudo nala install -y "$package"; then
+                    installed_deb_packages+=("$package")
+                else
+                    failed_deb_packages+=("$package")
+                    log ERROR "Failed to install $package (continuing)"
+                    display $RED "Failed to install $package — continuing"
+                fi
+            fi
+        done
+    fi
+fi
 
 # Flatpak setup
 log INFO "Installing ${#flatpak_apps[@]} Flatpak apps (System-Wide)"
@@ -309,6 +342,7 @@ for app in "${flatpak_apps[@]}"; do
             installed_flatpak_apps+=("$app")
             log INFO "$app installed successfully"
         else
+            failed_flatpak_apps+=("$app")
             log ERROR "Failed to install $app"
             display $RED "Failed to install $app"
         fi
@@ -348,6 +382,7 @@ for snap_app in "${snap_packages[@]}"; do
             installed_snap_packages+=("$snap_app") 
             log INFO "$snap_app installed successfully"
         else
+            failed_snap_packages+=("$snap_app")
             log ERROR "Failed to install $snap_app"
             display $RED "Failed to install $snap_app"
         fi
@@ -415,6 +450,7 @@ for desktop_app in cursor grok-bot; do
             installed_desktop_apps+=("$desktop_app")
             log INFO "$desktop_app installed successfully"
         else
+            failed_desktop_apps+=("$desktop_app")
             log ERROR "Failed to install $desktop_app"
             display $RED "Failed to install $desktop_app"
         fi
@@ -573,6 +609,48 @@ pipx inject yt-dlp yt-dlp-ejs >/dev/null 2>&1 || true
 
 display $GREEN "yt-dlp, Bun, and EJS solvers are now fully configured!"
 sleep 2s
+
+##############################
+# Install summary
+##############################
+{
+    echo "Workshed install summary — $(date +'%Y-%m-%d %H:%M:%S')"
+    echo "Host: $(hostname) | Pop/Ubuntu ${OS_VERSION_ID:-unknown} (${OS_CODENAME:-unknown})"
+    echo
+
+    echo "=== Newly installed (this run) ==="
+    echo "Deb (${#installed_deb_packages[@]}): ${installed_deb_packages[*]:-none}"
+    echo "Flatpak (${#installed_flatpak_apps[@]}): ${installed_flatpak_apps[*]:-none}"
+    echo "Snap (${#installed_snap_packages[@]}): ${installed_snap_packages[*]:-none}"
+    echo "Desktop apt (${#installed_desktop_apps[@]}): ${installed_desktop_apps[*]:-none}"
+    echo
+
+    echo "=== Failed ==="
+    fail_total=$((${#failed_deb_packages[@]} + ${#failed_flatpak_apps[@]} + ${#failed_snap_packages[@]} + ${#failed_desktop_apps[@]}))
+    if [[ "$fail_total" -eq 0 ]]; then
+        echo "none"
+    else
+        [[ ${#failed_deb_packages[@]} -gt 0 ]] && echo "Deb: ${failed_deb_packages[*]}"
+        [[ ${#failed_flatpak_apps[@]} -gt 0 ]] && echo "Flatpak: ${failed_flatpak_apps[*]}"
+        [[ ${#failed_snap_packages[@]} -gt 0 ]] && echo "Snap: ${failed_snap_packages[*]}"
+        [[ ${#failed_desktop_apps[@]} -gt 0 ]] && echo "Desktop apt: ${failed_desktop_apps[*]}"
+    fi
+    echo
+
+    echo "=== Next steps ==="
+    echo "- reboot (NFS mounts / some drivers)"
+    echo "- source ~/.bashrc  (or open a new terminal)"
+    echo "- sign in: Cursor, Grok Bot, Bitwarden, Synology Drive, Discord, Steam as needed"
+    echo "- gh auth login   (GitHub CLI — optional)"
+    echo "- full log: $log_file"
+} | tee "$update_summary"
+
+fail_total=$((${#failed_deb_packages[@]} + ${#failed_flatpak_apps[@]} + ${#failed_snap_packages[@]} + ${#failed_desktop_apps[@]}))
+if [[ "$fail_total" -gt 0 ]]; then
+    display $YELLOW "Some installs failed — see $update_summary"
+else
+    display $GREEN "Install summary written → $update_summary"
+fi
 
 display $BLUE "Shop smart. Shop S-Mart."
 banner

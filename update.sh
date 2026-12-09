@@ -2,9 +2,12 @@
 set -o pipefail # REQUIRED: Ensures failed updates aren't masked by 'tee'
 
 START_TIME=$SECONDS
-SLEEP=1 
+SLEEP=1
 
 mkdir -p "$HOME/logs"
+
+# Ensure user-local tools (pipx, bun) are visible when run via /usr/bin/update.sh
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"
 
 now=$(date +"%Y-%m-%d %H:%M:%S")
 log_file="$HOME/logs/update_log.txt"
@@ -21,7 +24,6 @@ log_and_display() {
     timestamp=$(date +"%Y-%m-%d %H:%M:%S")
     level=$1
     message="$timestamp: [$level] $2"
-    # Note: Ensure lolcat is installed or this will fail
     echo "$message" | lolcat 2>/dev/null || echo "$message"
     echo "$message" >> "$log_file"
     logger -p "user.${level,,}" "$2"
@@ -40,8 +42,8 @@ run_update() {
     local name=$1
     local cmd=$2
     log_and_display INFO "Starting $name..."
-    
-    # FIX: Raw output goes ONLY to the log file. Summary file gets a clean status.
+
+    # Raw output goes to the log file via tee; summary file gets a clean status.
     if eval "$cmd" 2>&1 | tee -a "$log_file"; then
         log_and_display INFO "$name completed successfully."
         echo "✅ $name: SUCCESS" >> "$update_summary"
@@ -56,8 +58,7 @@ run_update() {
 # --- Pre-flight Checks ---
 
 if [ -f /var/run/reboot-required ]; then
-    log_and_display WARNING "A system reboot is required. Please reboot before running this script."
-    exit 1
+    log_and_display WARNING "A system reboot is pending. Continuing updates anyway — reboot when convenient."
 fi
 
 # Sudo Refresh - Do this BEFORE disk check in case df needs elevated perms on some systems
@@ -65,46 +66,53 @@ log_and_display INFO "Refreshing sudo credentials..."
 sudo -v || { log_and_display ERROR "Sudo failed. Exiting."; exit 1; }
 cache_sudo
 
-# Disk Space Check
-# FIX: explicitly check the root (/) partition instead of $HOME
+# Disk Space Check — warn only so routine updates aren't blocked on smaller roots
 available_space_gb=$(df "/" --output=avail -BG | tail -1 | sed 's/[^0-9]//g')
-if [ "$available_space_gb" -lt 15 ]; then
-    log_and_display WARNING "Less than 15GB free ($available_space_gb GB) on root. Clean up disk space!"
-    exit 1
+if [ "$available_space_gb" -lt 5 ]; then
+    log_and_display WARNING "Low disk space on root: ${available_space_gb}GB free. Updates may fail — clean up soon."
+elif [ "$available_space_gb" -lt 15 ]; then
+    log_and_display WARNING "Root has ${available_space_gb}GB free (under 15GB). Continuing anyway."
 fi
 
 # --- Update Execution ---
 
-# 1. System Repos (Nala)
-#run_update "Nala (System Upgrade)" "sudo nala update && sudo nala full-upgrade -y"
-#run_update "Nala (System Upgrade)" "sudo DEBIAN_FRONTEND=noninteractive nala update && sudo DEBIAN_FRONTEND=noninteractive nala full-upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+# 1. System Repos (APT — noninteractive conf handling for unattended runs)
 run_update "System Upgrade (APT)" "sudo DEBIAN_FRONTEND=noninteractive apt-get update -y && sudo DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 
 # 2. Flatpak
 run_update "Flatpak (Updates)" "flatpak update -y"
 
-# 3. Snap
-run_update "Snap (Refresh)" "sudo snap refresh"
+# 3. Snap (optional — Pop may not ship snapd; skip cleanly if absent)
+if command -v snap >/dev/null 2>&1; then
+    run_update "Snap (Refresh)" "sudo snap refresh"
+else
+    log_and_display INFO "snap not installed — skipping Snap refresh."
+fi
 
 # 4. Pipx
-run_update "Pipx (Apps)" "pipx upgrade-all"
+if command -v pipx >/dev/null 2>&1; then
+    run_update "Pipx (Apps)" "pipx upgrade-all"
+else
+    log_and_display INFO "pipx not installed — skipping."
+fi
 
-# 5. Pop!_OS Release Check
-# NOTE: Deliberately a check-only step, not an auto-upgrade. A release upgrade
-# (e.g. 24.04 -> 26.04) changes kernel/drivers and requires a reboot + manual
-# confirmation, so it shouldn't run unattended inside a routine update script.
-#
-# We do NOT try to grep/parse the output for a verdict — `pop-upgrade release
-# check` doesn't print a clean, consistent "available/not available" line, so
-# pattern-matching it risks a silent false negative (the script says nothing
-# even when an upgrade IS available). Instead, log the raw output every time
-# so it's always visible in the summary and log file for a human to read.
-if command -v pop-upgrade &> /dev/null; then
+# 5. Bun
+if command -v bun >/dev/null 2>&1; then
+    run_update "Bun (Upgrade)" "bun upgrade"
+else
+    log_and_display INFO "bun not installed — skipping."
+fi
+
+# 6. Pop!_OS Release Check
+# Deliberately check-only — never auto-run a release upgrade from this script.
+# Log the raw output every time for humans; also surface a clear notice when
+# pop-upgrade reports a new version is available.
+if command -v pop-upgrade >/dev/null 2>&1; then
     log_and_display INFO "Checking for Pop!_OS release upgrade..."
     release_check_output=$(pop-upgrade release check 2>&1)
     if grep -q "New version available: true" <<< "$release_check_output"; then
-    log_and_display INFO "Pop!_OS 26.04 LTS release upgrade is now available!"
-fi
+        log_and_display INFO "A Pop!_OS release upgrade is available — review and upgrade manually when ready."
+    fi
     echo "$release_check_output" >> "$log_file"
     echo "$release_check_output"
     echo "--- Pop!_OS Release Check ---" >> "$update_summary"
@@ -116,15 +124,14 @@ fi
 # --- Maintenance & Cleanup ---
 log_and_display INFO "Running system maintenance..."
 
-# Repair Flatpaks (only if the flatpak update above actually failed —
-# 'repair' is for fixing corruption, not routine maintenance)
+# Repair Flatpaks only if the flatpak update above actually failed
 if [[ " ${FAILED_MANAGERS[*]} " == *" Flatpak (Updates) "* ]]; then
     run_update "Flatpak Repair" "sudo flatpak repair"
 else
     log_and_display INFO "Skipping Flatpak repair (no failure detected)."
 fi
 
-# Cleanup Nala and Flatpak
+# Cleanup apt and Flatpak
 log_and_display INFO "Removing orphaned packages..."
 sudo DEBIAN_FRONTEND=noninteractive apt-get autoremove -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold >> "$log_file" 2>&1
 flatpak uninstall --unused -y >> "$log_file" 2>&1
@@ -140,11 +147,35 @@ dpkg -l | grep cosmic | awk '{print $2, $3}' >> "$update_summary"
 
 log_and_display INFO "Checking for Firmware Updates..."
 
-# 1. Update metadata
-sudo fwupdmgr refresh --force >> "$log_file" 2>&1 || true
+# Refresh metadata (failure here is non-fatal — device may be offline)
+if ! sudo fwupdmgr refresh --force >> "$log_file" 2>&1; then
+    log_and_display WARNING "fwupdmgr refresh failed (metadata). Continuing to update check."
+fi
 
-# 2. Install updates automatically, pipe 'yes' to defeat telemetry prompts, and log everything
-yes | sudo fwupdmgr update -y >> "$log_file" 2>&1 || true
+# Install firmware updates; pipe 'yes' to defeat telemetry prompts.
+# Temporarily disable pipefail: `yes` exits 141 (SIGPIPE) when fwupdmgr finishes,
+# which would otherwise look like a failure. Use fwupdmgr's own exit status:
+#   0 = updated, 2 = nothing to do, anything else = real failure.
+set +o pipefail
+yes | sudo fwupdmgr update -y >> "$log_file" 2>&1
+fwupd_rc=${PIPESTATUS[1]:-1}
+set -o pipefail
+
+case "$fwupd_rc" in
+    0)
+        log_and_display INFO "Firmware update completed successfully."
+        echo "✅ Firmware (fwupdmgr): SUCCESS" >> "$update_summary"
+        ;;
+    2)
+        log_and_display INFO "Firmware: no updates available."
+        echo "✅ Firmware (fwupdmgr): NOTHING TO DO" >> "$update_summary"
+        ;;
+    *)
+        log_and_display ERROR "Firmware update failed (exit $fwupd_rc)."
+        FAILED_MANAGERS+=("Firmware (fwupdmgr)")
+        echo "❌ Firmware (fwupdmgr): FAILED" >> "$update_summary"
+        ;;
+esac
 
 # --- Finalization ---
 
@@ -161,4 +192,3 @@ else
     log_and_display ERROR "The following managers failed: ${FAILED_MANAGERS[*]}"
     echo "$now - Failed: ${FAILED_MANAGERS[*]} (Duration: $ELAPSED_TIME)" >> "$HOME/logs/update_audit.txt"
 fi
-
