@@ -107,7 +107,6 @@ deb_packages=(
     yubikey-manager
     fido2-tools
     smartmontools
-    tldr
     bacula-console-qt
     exiftool
     mediainfo-gui
