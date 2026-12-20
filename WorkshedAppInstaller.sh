@@ -114,14 +114,14 @@ deb_packages=(
     git
     gh
     # Gaming packages
-    steam-installer
-    steam-devices
-    gamemode
-    mangohud
-    gamescope
-    vulkan-tools
-    mesa-vulkan-drivers
-    libvulkan1:i386
+    #steam-installer
+    #steam-devices
+    #gamemode
+    #mangohud
+    #gamescope
+    #vulkan-tools
+    #mesa-vulkan-drivers
+    #libvulkan1:i386
 )
 
 # Pop!_OS / Ubuntu 26.04 (resolute) renamed the non-free RAR codec package.
@@ -158,8 +158,8 @@ flatpak_apps=(
     dev.edfloreshz.CosmicTweaks
     org.upscayl.Upscayl
     # Gaming packages
-    net.lutris.Lutris
-    net.davidotek.pupgui2
+    #net.lutris.Lutris
+    #net.davidotek.pupgui2
 )
 
 snap_packages=(
