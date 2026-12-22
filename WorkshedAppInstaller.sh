@@ -122,6 +122,7 @@ deb_packages=(
     gamescope
     vulkan-tools
     mesa-vulkan-drivers
+    libvulkan1:i386
 )
 
 # Pop!_OS / Ubuntu 26.04 (resolute) renamed the non-free RAR codec package.
