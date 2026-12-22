@@ -1,15 +1,16 @@
 #!/bin/bash
 # Pop!_OS / Ubuntu Fresh Install Setup Script – 2026 Edition
 # Author: workshed (@mdleslie) 
-# Version: 1.0.16 Hades edition (Pop!_OS 26.04 LTS ready) (Bring it on memorable edit.)
-# Updated: 2026-12-08
-# co-authored by Grok
+# Version: 1.0.17 Hanabie edition (Pop!_OS 26.04 LTS ready) (Proton edit.)
+# Updated: 2026-12-22
+# co-authored by Grok, Cursor and Heimdall
 
 set -eEuo pipefail
 IFS=$'\n\t'
 
 # Initialize completed status flag
 script_completed="false"
+proton_tmp=""
 
 ##############################
 # Configuration & Variables
@@ -121,7 +122,6 @@ deb_packages=(
     gamescope
     vulkan-tools
     mesa-vulkan-drivers
-    libvulkan1:i386
 )
 
 # Pop!_OS / Ubuntu 26.04 (resolute) renamed the non-free RAR codec package.
@@ -204,6 +204,10 @@ cache_sudo() {
 cleanup() {
     log INFO "Running cleanup..."
     [ -n "${SUDO_KEEPALIVE_PID:-}" ] && kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
+    if [[ -n "${proton_tmp:-}" ]]; then
+        rm -rf "$proton_tmp" || true
+        proton_tmp=""
+    fi
     if [[ "$script_completed" != "true" ]] && [[ -f "$TARGET_HOME/.bashrc.bak" ]]; then
         mv "$TARGET_HOME/.bashrc.bak" "$TARGET_HOME/.bashrc"
         log WARNING ".bashrc reverted due to incomplete setup"
@@ -459,6 +463,136 @@ display $GREEN "Cursor + Grok Bot ready — sign in after first launch."
 banner
 sleep 2s
 
+##############################
+# Proton desktop apps (.deb)
+##############################
+# Official Proton Mail, Proton Pass, and Proton Meet packages.
+# These .deb files do not add an apt repository, so the script downloads
+# the newest fully rolled-out Stable package, checks Proton's published
+# SHA512, then installs it. Partial rollouts are skipped.
+# Proton VPN is left out on purpose.
+log INFO "Installing Proton Mail, Proton Pass, and Proton Meet from official .deb packages"
+display $GREEN "Installing Proton Mail, Proton Pass, and Proton Meet..."
+
+proton_tmp="$(mktemp -d)"
+
+install_proton_deb() {
+    local label="$1"
+    local pkg="$2"
+    local json_url="$3"
+    local meta version url checksum deb
+
+    if dpkg -l 2>/dev/null | grep -q "^ii  ${pkg} "; then
+        log INFO "$label → already installed"
+        display $YELLOW "$label is already installed — skipping"
+        return 0
+    fi
+
+    if ! meta="$(curl -fsSL "$json_url" | python3 -c '
+import json, sys
+
+def rollout_fraction(rel):
+    for key in ("RolloutProportion", "RolloutPercentage"):
+        if key in rel and rel[key] is not None:
+            try:
+                value = float(rel[key])
+            except (TypeError, ValueError):
+                return 0.0
+            return value / 100.0 if value > 1 else value
+    return 1.0
+
+def version_key(version):
+    parts = []
+    for part in str(version).split("."):
+        try:
+            parts.append(int(part))
+        except ValueError:
+            parts.append(0)
+    return tuple(parts)
+
+def deb_file(rel):
+    for item in rel.get("File", []):
+        ident = item.get("Identifier", "")
+        url = item.get("Url", "")
+        if ".deb" in ident or url.endswith(".deb"):
+            return item
+    return None
+
+data = json.load(sys.stdin)
+candidates = []
+for rel in data.get("Releases", []):
+    if rel.get("CategoryName") != "Stable":
+        continue
+    if rollout_fraction(rel) < 1:
+        continue
+    package = deb_file(rel)
+    if package is None:
+        continue
+    candidates.append((version_key(rel.get("Version", "")), rel, package))
+
+if not candidates:
+    raise SystemExit(1)
+
+_, rel, package = max(candidates, key=lambda item: item[0])
+print(rel.get("Version", ""))
+print(package.get("Url", ""))
+print(package.get("Sha512CheckSum", ""))
+')"; then
+        failed_desktop_apps+=("$pkg")
+        log ERROR "Could not read the latest $label download listing"
+        display $RED "Could not find the latest $label download — continuing"
+        return 0
+    fi
+
+    version="$(printf '%s\n' "$meta" | sed -n '1p')"
+    url="$(printf '%s\n' "$meta" | sed -n '2p')"
+    checksum="$(printf '%s\n' "$meta" | sed -n '3p')"
+    deb="$proton_tmp/${pkg}.deb"
+
+    if [[ -z "$url" || -z "$checksum" ]]; then
+        failed_desktop_apps+=("$pkg")
+        log ERROR "$label listing was missing a download URL or checksum"
+        display $RED "$label download listing was incomplete — continuing"
+        return 0
+    fi
+
+    log INFO "Downloading $label $version"
+    if ! curl -fsSL "$url" -o "$deb"; then
+        failed_desktop_apps+=("$pkg")
+        log ERROR "Failed to download $label"
+        display $RED "Failed to download $label — continuing"
+        return 0
+    fi
+
+    if ! echo "$checksum  $deb" | sha512sum --check - >/dev/null; then
+        failed_desktop_apps+=("$pkg")
+        log ERROR "$label checksum did not match Proton's published SHA512"
+        display $RED "$label download failed its checksum check — not installing"
+        return 0
+    fi
+
+    if sudo apt install -y "$deb"; then
+        installed_desktop_apps+=("$pkg")
+        log INFO "$label $version installed successfully"
+        display $GREEN "$label $version installed"
+    else
+        failed_desktop_apps+=("$pkg")
+        log ERROR "Failed to install $label"
+        display $RED "Failed to install $label — continuing"
+    fi
+}
+
+install_proton_deb "Proton Mail" "proton-mail" "https://proton.me/download/mail/linux/version.json"
+install_proton_deb "Proton Pass" "proton-pass" "https://proton.me/download/PassDesktop/linux/x64/version.json"
+install_proton_deb "Proton Meet" "proton-meet" "https://proton.me/download/meet/linux/version.json"
+
+rm -rf "$proton_tmp"
+proton_tmp=""
+
+display $GREEN "Proton apps ready — sign in after first launch."
+banner
+sleep 2s
+
 # ---------------------------------------------------------
 # CONFIGURE LOG ROTATION
 # ---------------------------------------------------------
@@ -638,7 +772,7 @@ sleep 2s
     echo "=== Next steps ==="
     echo "- reboot (NFS mounts / some drivers)"
     echo "- source ~/.bashrc  (or open a new terminal)"
-    echo "- sign in: Cursor, Grok Bot, Bitwarden, Synology Drive, Discord, Steam as needed"
+    echo "- sign in: Cursor, Grok Bot, Proton Mail, Proton Pass, Proton Meet, Bitwarden, Synology Drive, Discord, Steam as needed"
     echo "- gh auth login   (GitHub CLI — optional)"
     echo "- full log: $log_file"
 } | tee "$update_summary"

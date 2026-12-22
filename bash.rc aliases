@@ -55,7 +55,6 @@ alias parrot='curl parrot.live'
 alias speedtest='speedtest-cli'
 alias mem5='ps auxf | sort -nr -k 4 | head -5'
 alias ports='sudo ss -tulpn'
-alias verify='/usr/bin/verify.sh'
 alias ticker='ticker --config ~/snap/ticker/common/ticker.yaml'
 alias bat='batcat'
 
