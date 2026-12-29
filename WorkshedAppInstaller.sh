@@ -151,7 +151,6 @@ flatpak_apps=(
     io.github.flattool.Warehouse
     com.discordapp.Discord
     it.mijorus.gearlever
-    eu.betterbird.Betterbird
     tv.plex.PlexDesktop
     io.github.cosmic_utils.camera
     com.yubico.yubioath
