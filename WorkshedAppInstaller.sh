@@ -861,7 +861,7 @@ sleep 2s
     echo "=== Next steps ==="
     echo "- reboot (NFS mounts / some drivers)"
     echo "- source ~/.bashrc  (or open a new terminal)"
-    echo "- sign in: Cursor, Grok Bot, Proton Mail, Proton Pass, Proton Meet, Bitwarden, Synology Drive, Discord, Steam as needed"
+    echo "- sign in: Cursor, Grok Bot, Proton Mail, Proton Pass, Proton Meet, Megasync,Bitwarden, Synology Drive, Discord, Steam as needed"
     echo "- gh auth login   (GitHub CLI — optional)"
     echo "- full log: $log_file"
 } | tee "$update_summary"
