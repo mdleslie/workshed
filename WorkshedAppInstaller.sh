@@ -524,6 +524,7 @@ display $GREEN "Thunderbird removed (if it was installed)."
 banner
 sleep 2s
 
+
 ##############################
 # Proton desktop apps (.deb)
 ##############################
@@ -651,6 +652,33 @@ rm -rf "$proton_tmp"
 proton_tmp=""
 
 display $GREEN "Proton apps ready — sign in after first launch."
+banner
+sleep 2s
+
+##############################
+# MEGAsync (official .deb)
+##############################
+log INFO "Installing MEGAsync from MEGA's official .deb"
+display $GREEN "Installing MEGAsync..."
+
+if dpkg -l 2>/dev/null | grep -q "^ii  megasync "; then
+    log INFO "megasync → already installed"
+    display $YELLOW "MEGAsync is already installed — skipping"
+else
+    mega_url="https://mega.nz/linux/repo/xUbuntu_${OS_VERSION_ID}/amd64/megasync-xUbuntu_${OS_VERSION_ID}_amd64.deb"
+    mega_deb="$(mktemp --suffix=.deb)"
+    if curl -fsSL "$mega_url" -o "$mega_deb" && sudo apt install -y "$mega_deb"; then
+        installed_desktop_apps+=("megasync")
+        log INFO "MEGAsync installed successfully"
+        display $GREEN "MEGAsync installed — sign in after first launch."
+    else
+        failed_desktop_apps+=("megasync")
+        log ERROR "Failed to install MEGAsync (continuing)"
+        display $RED "Failed to install MEGAsync — continuing"
+    fi
+    rm -f "$mega_deb"
+fi
+
 banner
 sleep 2s
 
