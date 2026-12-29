@@ -282,7 +282,14 @@ sleep 2s
 log INFO "Preparing ${#deb_packages[@]} deb packages"
 to_install=()
 for package in "${deb_packages[@]}"; do
-    if dpkg -l 2>/dev/null | grep -q "^ii  ${package%%:*}"; then
+    # Multi-arch names such as libvulkan1:i386 must not match the amd64 package.
+    if [[ "$package" == *:* ]]; then
+        if dpkg-query -W -f='${db:Status-Abbrev}' "$package" 2>/dev/null | grep -q '^ii'; then
+            log INFO "$package → already installed"
+        else
+            to_install+=("$package")
+        fi
+    elif dpkg -l 2>/dev/null | grep -q "^ii  ${package%%:*}"; then
         log INFO "$package → already installed"
     else
         to_install+=("$package")
@@ -302,7 +309,13 @@ else
         log WARNING "Batch deb install failed — falling back to per-package install"
         display $YELLOW "Batch failed — installing remaining packages one at a time..."
         for package in "${to_install[@]}"; do
-            if dpkg -l 2>/dev/null | grep -q "^ii  ${package%%:*}"; then
+            already_present=0
+            if [[ "$package" == *:* ]]; then
+                dpkg-query -W -f='${db:Status-Abbrev}' "$package" 2>/dev/null | grep -q '^ii' && already_present=1
+            elif dpkg -l 2>/dev/null | grep -q "^ii  ${package%%:*}"; then
+                already_present=1
+            fi
+            if [[ "$already_present" -eq 1 ]]; then
                 # Installed before the batch aborted mid-transaction
                 installed_deb_packages+=("$package")
                 log INFO "$package → already present after partial batch"
@@ -490,9 +503,10 @@ banner
 sleep 2s
 
 ##############################
-# Remove Thunderbird (using Betterbird)
-##############################
 # Remove Thunderbird (using Proton Mail)
+##############################
+
+log INFO "Removing Thunderbird if present"
 display $GREEN "Removing Thunderbird — Proton Mail takes over, po!"
 
 if dpkg -l 2>/dev/null | grep -q "^ii  thunderbird"; then
