@@ -114,6 +114,10 @@ deb_packages=(
     speedtest-cli
     git
     gh
+    nemo
+    nemo-fileroller
+    nemo-compare
+    meld
     # Gaming packages
     steam-installer
     steam-devices
