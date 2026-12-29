@@ -2,7 +2,7 @@
 # Pop!_OS / Ubuntu Fresh Install Setup Script – 2026 Edition
 # Author: workshed (@mdleslie) 
 # Version: 1.0.17 Hanabie edition (Pop!_OS 26.04 LTS ready) (Proton edit.)
-# Updated: 2026-12-22
+# Updated: 2026-12-28
 # co-authored by Grok, Cursor and Heimdall
 
 set -eEuo pipefail
@@ -157,6 +157,9 @@ flatpak_apps=(
     com.yubico.yubioath
     dev.edfloreshz.CosmicTweaks
     org.upscayl.Upscayl
+    com.github.qarmin.czkawka
+    io.github.tobagin.karere
+    app.polychromatic.controller
     # Gaming packages
     net.lutris.Lutris
     net.davidotek.pupgui2
@@ -464,6 +467,28 @@ display $GREEN "Cursor + Grok Bot ready — sign in after first launch."
 banner
 sleep 2s
 
+##############################
+# Openrazer Setup
+##############################
+log INFO "Installing Openrazer"
+display $GREEN "Installing Openrazer"
+display $YELLOW "Openrazer is a software for managing Razer devices on Linux."
+
+if sudo add-apt-repository -y ppa:openrazer/stable \
+    && sudo nala update \
+    && sudo nala install -y openrazer-meta; then
+    installed_deb_packages+=("openrazer-meta")
+    sudo gpasswd -a "$USER" plugdev
+    display $GREEN "Openrazer installed successfully"
+else
+    failed_deb_packages+=("openrazer-meta")
+    log ERROR "Openrazer install failed (continuing)"
+    display $RED "Openrazer install failed — continuing"
+fi
+
+display $YELLOW "Log out and back in, or reboot, before using Polychromatic."
+banner
+sleep 2s
 ##############################
 # Proton desktop apps (.deb)
 ##############################
