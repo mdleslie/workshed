@@ -488,6 +488,28 @@ fi
 display $YELLOW "Log out and back in, or reboot, before using Polychromatic."
 banner
 sleep 2s
+
+##############################
+# Remove Thunderbird (using Betterbird)
+##############################
+# Remove Thunderbird (using Proton Mail)
+display $GREEN "Removing Thunderbird — Proton Mail takes over, po!"
+
+if dpkg -l 2>/dev/null | grep -q "^ii  thunderbird"; then
+    sudo nala remove -y thunderbird || log WARNING "Thunderbird deb removal failed"
+fi
+if command -v snap &>/dev/null && snap list thunderbird &>/dev/null; then
+    sudo snap remove thunderbird || log WARNING "Thunderbird snap removal failed"
+fi
+if flatpak list --app 2>/dev/null | grep -q "org.mozilla.Thunderbird"; then
+    sudo flatpak uninstall --system -y --noninteractive org.mozilla.Thunderbird \
+        || log WARNING "Thunderbird Flatpak removal failed"
+fi
+
+display $GREEN "Thunderbird removed (if it was installed)."
+banner
+sleep 2s
+
 ##############################
 # Proton desktop apps (.deb)
 ##############################
