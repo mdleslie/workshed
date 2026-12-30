@@ -148,7 +148,6 @@ flatpak_apps=(
     org.telegram.desktop
     com.bitwarden.desktop
     org.localsend.localsend_app
-    io.github.shiftey.Desktop
     com.github.tchx84.Flatseal
     org.gnome.Shotwell
     com.google.Chrome
